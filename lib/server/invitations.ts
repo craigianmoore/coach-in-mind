@@ -201,7 +201,7 @@ This is the only reminder we'll send. If you'd rather not hear from us again, ju
 }
 
 // ---- Round 2: a refreshed email to everyone who was invited, has not signed up and has not said no thanks ----
-export const ROUND2_SUBJECT = "Coaches and clubs are registered and looking";
+export const ROUND2_SUBJECT = "Sort your coaching role before Christmas";
 export function round2Text(first: string) {
   const hi = first ? `Hi ${first},` : "Hi there,";
   return `${hi}
@@ -209,6 +209,8 @@ export function round2Text(first: string) {
 We wrote to you a little while ago about Coach In Mind. Here's an update: coaches are registered and looking for roles, and clubs are registered and looking for coaches. We're matching them now.
 
 You tell us what you're looking for (role, age group, ability, competition level and area), clubs tell us what they need, and we introduce you to the clubs that suit you. Finding your next club shouldn't be a lottery.
+
+Pre-season isn't far past the Christmas break. Complete your profile now and we can start introducing you to clubs before everyone switches off, so you can enjoy the break with your role sorted.
 
 Sign up and complete your profile here: https://www.coachinmind.com.au/signup
 
@@ -222,16 +224,16 @@ Founding coaches get a free credit while places last, and completing your profil
 
 If you'd rather not hear from us again, just reply "no thanks" and we'll remove you.`;
 }
-export const CLUB_ROUND2_SUBJECT = "Coaches are registered and looking for clubs";
+export const CLUB_ROUND2_SUBJECT = "Sort your coaching roles before Christmas";
 export function clubRound2Text(clubName: string) {
   const where = clubName.trim() ? ` at ${clubName.trim()}` : "";
   return `Hi there,
 
 We wrote to you a little while ago about Coach In Mind. Here's an update: coaches are registered and looking for roles, and clubs are registered and looking for coaches. We're matching them now.
 
-Still need a coach${where}? Tell us the role, age group, ability level, competition level and area (about five minutes), and we introduce you to coaches whose profiles fit. Nothing goes live until you activate it, and your club's first introduction is free.
+Still need a coach${where}? Pre-season isn't far past the Christmas break, and the best time to line up your coaching staff is before it. Tell us the role, age group, ability level, competition level and area (about five minutes), and we introduce you to coaches whose profiles fit. Nothing goes live until you activate it, and your club's first introduction is free.
 
-Advertise a vacancy here: https://www.coachinmind.com.au/signup
+Advertise a vacancy here, so your coach is sorted before Christmas: https://www.coachinmind.com.au/signup
 
 Why we're doing this: Coach In Mind wants to raise the standard of coach selection at clubs. Better selection keeps good coaches at their clubs, better-supported coaches run better sessions, and that's how players develop.
 
