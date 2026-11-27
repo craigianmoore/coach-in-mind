@@ -4194,3 +4194,7 @@ revoke all on function signup_nudge3_count() from public, anon, authenticated;
 revoke all on function signup_nudge3_due(integer) from public, anon, authenticated;
 grant execute on function signup_nudge3_count() to service_role;
 grant execute on function signup_nudge3_due(integer) to service_role;
+-- Round 2 (refreshed email) marker: one send per person/contact.
+alter table invite_recipients add column if not exists round2_sent_at timestamptz;
+alter table club_contacts add column if not exists round2_sent_at timestamptz;
+alter table club_extra_contacts add column if not exists round2_sent_at timestamptz;
