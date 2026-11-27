@@ -200,6 +200,46 @@ Advertise a vacancy here: https://www.coachinmind.com.au/signup
 This is the only reminder we'll send. If you'd rather not hear from us again, just reply "no thanks" and we'll remove you.`;
 }
 
+// ---- Round 2: a refreshed email to everyone who was invited, has not signed up and has not said no thanks ----
+export const ROUND2_SUBJECT = "Sort your coaching role before Christmas";
+export function round2Text(first: string) {
+  const hi = first ? `Hi ${first},` : "Hi there,";
+  return `${hi}
+
+We wrote to you a little while ago about Coach In Mind. Here's an update: coaches are registered and looking for roles, and clubs are registered and looking for coaches. We're matching them now.
+
+You tell us what you're looking for (role, age group, ability, competition level and area), clubs tell us what they need, and we introduce you to the clubs that suit you. Finding your next club shouldn't be a lottery.
+
+Pre-season isn't far past the Christmas break. Complete your profile now and we can start introducing you to clubs before everyone switches off, so you can enjoy the break with your role sorted.
+
+Sign up and complete your profile here: https://www.coachinmind.com.au/signup
+
+Nothing goes live until you choose to activate, and **without a profile we can't match you with anyone.**
+
+Why we're doing this: Coach In Mind wants to raise the standard of coach selection at clubs. Better selection keeps good coaches at their clubs, better-supported coaches run better sessions, and that's how players develop.
+
+Is your club also looking for a coach? Pass this on to whoever runs it. A club's first introduction is free: https://www.coachinmind.com.au/signup
+
+Founding coaches get a free credit while places last, and completing your profile doesn't touch it.
+
+If you'd rather not hear from us again, just reply "no thanks" and we'll remove you.`;
+}
+export const CLUB_ROUND2_SUBJECT = "Sort your coaching roles before Christmas";
+export function clubRound2Text(clubName: string) {
+  const where = clubName.trim() ? ` at ${clubName.trim()}` : "";
+  return `Hi there,
+
+We wrote to you a little while ago about Coach In Mind. Here's an update: coaches are registered and looking for roles, and clubs are registered and looking for coaches. We're matching them now.
+
+Still need a coach${where}? Pre-season isn't far past the Christmas break, and the best time to line up your coaching staff is before it. Tell us the role, age group, ability level, competition level and area (about five minutes), and we introduce you to coaches whose profiles fit. Nothing goes live until you activate it, and your club's first introduction is free.
+
+Advertise a vacancy here, so your coach is sorted before Christmas: https://www.coachinmind.com.au/signup
+
+Why we're doing this: Coach In Mind wants to raise the standard of coach selection at clubs. Better selection keeps good coaches at their clubs, better-supported coaches run better sessions, and that's how players develop.
+
+If you'd rather not hear from us again, just reply "no thanks" and we'll remove you.`;
+}
+
 // ---- Sending (shared by the admin tool and the hourly cron) ----
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { sendEmailDetailed } from "./sendEmail";
@@ -299,6 +339,7 @@ export async function inviteCounts(service: SupabaseClient) {
     const rs = await Promise.all(CLUB_TABLES.map((tb) => build(service.from(tb).select("*", { count: "exact", head: true }))));
     return rs.reduce((s: number, r: { count: number | null }) => s + (r.count ?? 0), 0);
   };
+  const [round2Due, clubRound2Due] = await Promise.all([round2Candidates(service), clubRound2Candidates(service)]);
   const [pending, sent, failed, optout, sending, coachSentLast24h, remindersSent, remindersLast24h, remindersWaiting, due, clubsLast24h, clubsSent, clubsEligible, clubsNoRegion, clubRemindersDue, clubRemindersSent, clubRemindersLast24h, clubRemindersWaiting] =
     await Promise.all([
       count((q) => q.eq("status", "pending")),
@@ -333,6 +374,8 @@ export async function inviteCounts(service: SupabaseClient) {
     autoSend: st.autoSend,
     remindersEnabled: st.remindersEnabled,
     remindersDue: due.length,
+    round2Due: round2Due.length,
+    clubRound2Due: clubRound2Due.length,
     remindersWaiting,
     remindersSent,
     reminderAfterDays: REMINDER_AFTER_DAYS,
@@ -491,6 +534,113 @@ export async function sendClubReminderBatch(service: SupabaseClient, n: number):
   return { sent, failed, paused };
 }
 
+// Round 2: invited at least REMINDER_AFTER_DAYS ago (and, when reminders are on, already reminded), last contacted at
+// least that long ago, not signed up, not opted out (status stays "sent"), not yet sent round 2.
+async function round2Candidates(service: SupabaseClient): Promise<(Candidate & { sent_at: string })[]> {
+  const st = await loadSettings(service);
+  const cutoff = new Date(Date.now() - REMINDER_AFTER_DAYS * 86400_000).toISOString();
+  const rows = await fetchAll<Candidate & { sent_at: string; reminder_sent_at: string | null }>((a, b) =>
+    service
+      .from("invite_recipients")
+      .select("email, first_name, state, sent_at, reminder_sent_at")
+      .eq("status", "sent")
+      .is("round2_sent_at", null)
+      .lte("sent_at", cutoff)
+      .order("sent_at", { ascending: true })
+      .order("email", { ascending: true })
+      .range(a, b)
+  );
+  const signed = await signedUpEmails(service);
+  return rows.filter((r) => {
+    if (signed.has(r.email.trim().toLowerCase())) return false;
+    if (st.remindersEnabled && !r.reminder_sent_at) return false;
+    return !r.reminder_sent_at || r.reminder_sent_at <= cutoff;
+  });
+}
+
+export async function sendRound2Batch(service: SupabaseClient, n: number): Promise<BatchResult> {
+  if (n <= 0) return NONE;
+  const todo = (await round2Candidates(service)).slice(0, n);
+  let sent = 0, failed = 0, paused = false;
+  for (const r of todo) {
+    const { data: claimed } = await service
+      .from("invite_recipients")
+      .update({ round2_sent_at: new Date().toISOString() })
+      .eq("email", r.email).eq("status", "sent").is("round2_sent_at", null).select("email");
+    if (!claimed || claimed.length === 0) continue;
+    const res = await sendEmailDetailed({ to: r.email, subject: ROUND2_SUBJECT, text: round2Text(r.first_name ?? "") }, { record: false });
+    if (res.ok) sent++;
+    else if (res.transient) {
+      paused = true;
+      await service.from("invite_recipients").update({ round2_sent_at: null }).eq("email", r.email);
+      break;
+    } else {
+      failed++;
+      await service.from("invite_recipients").update({ error: "Round 2 failed: Resend refused or errored" }).eq("email", r.email);
+    }
+    await pause();
+  }
+  return { sent, failed, paused };
+}
+
+async function clubRound2Candidates(service: SupabaseClient): Promise<ClubReminderRow[]> {
+  const st = await loadSettings(service);
+  const cutoff = new Date(Date.now() - REMINDER_AFTER_DAYS * 86400_000).toISOString();
+  type R = { club_id: string; id?: string; email: string; invite_sent_at: string; reminder_sent_at: string | null; clubs: { name: string } };
+  const groups = await Promise.all(
+    CLUB_TABLES.map(async (tb) => {
+      const rows = await fetchAll<R>((x, y) =>
+        (service
+          .from(tb)
+          .select(tb === "club_contacts" ? "club_id, email, invite_sent_at, reminder_sent_at, clubs!inner(name)" : "id, club_id, email, invite_sent_at, reminder_sent_at, clubs!inner(name)")
+          .not("invite_sent_at", "is", null)
+          .is("round2_sent_at", null)
+          .eq("do_not_contact", false)
+          .lte("invite_sent_at", cutoff)
+          .order("invite_sent_at", { ascending: true })
+          .order("club_id", { ascending: true })
+          .range(x, y) as unknown) as PromiseLike<{ data: R[] | null }>
+      );
+      return rows
+        .filter((r) => (!st.remindersEnabled || r.reminder_sent_at) && (!r.reminder_sent_at || r.reminder_sent_at <= cutoff))
+        .map((r): ClubReminderRow => ({ table: tb, key: tb === "club_contacts" ? r.club_id : (r.id as string), club_id: r.club_id, email: r.email, invite_sent_at: r.invite_sent_at, clubs: r.clubs }));
+    })
+  );
+  const rows = groups.flat().sort((p, q) => p.invite_sent_at.localeCompare(q.invite_sent_at));
+  if (rows.length === 0) return [];
+  const signed = await signedUpEmails(service);
+  const vac = await fetchAll<{ club_name: string | null }>((x, y) =>
+    service.from("club2coach_club_vacancies").select("club_name").is("deleted_at", null).order("id").range(x, y)
+  );
+  const hasVacancy = new Set(vac.map((v) => (v.club_name ?? "").trim().toLowerCase()).filter(Boolean));
+  return rows.filter((r) => !signed.has(r.email.trim().toLowerCase()) && !hasVacancy.has((r.clubs?.name ?? "").trim().toLowerCase()));
+}
+
+export async function sendClubRound2Batch(service: SupabaseClient, n: number): Promise<BatchResult> {
+  if (n <= 0) return NONE;
+  const todo = (await clubRound2Candidates(service)).slice(0, n);
+  let sent = 0, failed = 0, paused = false;
+  for (const r of todo) {
+    const { data: claimed } = await service
+      .from(r.table)
+      .update({ round2_sent_at: new Date().toISOString() })
+      .eq(keyCol(r.table), r.key).eq("do_not_contact", false).is("round2_sent_at", null).select(keyCol(r.table));
+    if (!claimed || claimed.length === 0) continue;
+    const res = await sendEmailDetailed({ to: r.email, subject: CLUB_ROUND2_SUBJECT, text: clubRound2Text(r.clubs?.name ?? "") }, { record: false });
+    if (res.ok) sent++;
+    else if (res.transient) {
+      paused = true;
+      await service.from(r.table).update({ round2_sent_at: null }).eq(keyCol(r.table), r.key);
+      break;
+    } else {
+      failed++;
+      await service.from(r.table).update({ invite_error: "Round 2 failed: Resend refused or errored" }).eq(keyCol(r.table), r.key);
+    }
+    await pause();
+  }
+  return { sent, failed, paused };
+}
+
 type ClubRow = { table: ClubTable; key: string; club_id: string; email: string; clubs: { name: string; state: string; region: string | null } };
 
 // Invitations to Victorian club contacts (main first, then second contacts), only in the regions the admin has switched on.
@@ -573,6 +723,10 @@ export async function sendScheduledBatch(service: SupabaseClient, want: number) 
   }
   if (!paused && c.remindersEnabled && n - used() > 0) add(await sendReminderBatch(service, n - used()));
   if (!paused && c.remindersEnabled && c.clubEnabled && n - used() > 0) add(await sendClubReminderBatch(service, n - used()));
+  // Round 2 (the refreshed email) fills any places left, so sending never goes quiet while people are still waiting.
+  if (!paused && c.clubEnabled && n - used() > 0) add(await sendClubRound2Batch(service, Math.ceil((n - used()) / 2)));
+  if (!paused && n - used() > 0) add(await sendRound2Batch(service, n - used()));
+  if (!paused && c.clubEnabled && n - used() > 0) add(await sendClubRound2Batch(service, n - used()));
   if (!paused && c.clubEnabled && n - used() > 0) add(await sendClubInviteBatch(service, n - used(), c.clubRegions));
   return { sent, failed, paused, atCeiling: false, counts: await inviteCounts(service) };
 }
@@ -582,9 +736,9 @@ export function melbourneHour(d = new Date()) {
 }
 
 const workLeft = (c: Counts) =>
-  c.pending + (c.remindersEnabled ? c.remindersDue + c.clubRemindersDue : 0) + (c.clubEnabled ? c.clubsEligible : 0);
+  c.pending + (c.remindersEnabled ? c.remindersDue + c.clubRemindersDue : 0) + (c.clubEnabled ? c.clubsEligible + c.clubRound2Due : 0) + c.round2Due;
 // Reminders still to become due (invited too recently) also keep automatic sending switched on.
-const allDone = (c: Counts) => workLeft(c) === 0 && (!c.remindersEnabled || (c.remindersWaiting === 0 && c.clubRemindersWaiting === 0));
+const allDone = (c: Counts) => workLeft(c) === 0 && (!c.remindersEnabled || (c.remindersWaiting === 0 && c.clubRemindersWaiting === 0 && c.round2Due === 0));
 
 // Automatic sending: each hourly run between 9am and 5pm Melbourne sends a small batch (the daily limit spread over
 // the 9 runs), emails the admin inbox a daily summary at 5pm, an alert on any failure, and switches itself off with a

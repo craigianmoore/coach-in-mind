@@ -15,6 +15,8 @@ export type Counts = {
   perRun: number;
   remindersEnabled: boolean;
   remindersDue: number;
+  round2Due?: number;
+  clubRound2Due?: number;
   remindersWaiting: number;
   remindersSent: number;
   reminderAfterDays: number;
@@ -113,6 +115,9 @@ export default function InvitationsPanel() {
           <div>No thanks: <strong>{counts.optout}</strong> · Failed: <strong>{counts.failed}</strong></div>
           <div className="mt-2 border-t border-gray-100 pt-2">
             Reminders: <strong>{counts.remindersSent}</strong> sent · <strong>{counts.remindersDue}</strong> due now (invited {counts.reminderAfterDays}+ days ago, not signed up) · <strong>{counts.remindersWaiting}</strong> not due yet
+          </div>
+          <div className="mt-2 border-t border-gray-100 pt-2">
+            Round 2 (refreshed email): <strong>{counts.round2Due ?? 0}</strong> coaches due now · <strong>{counts.clubRound2Due ?? 0}</strong> clubs due now
           </div>
         </div>
       )}
