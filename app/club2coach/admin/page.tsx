@@ -15,6 +15,7 @@ import { notifyMatches } from "@/lib/notify";
 import { useEffect, useState } from "react";
 import PinGate from "@/components/PinGate";
 import AdminOverview from "@/components/AdminOverview";
+import AdminToDo from "@/components/AdminToDo";
 import EmptyState from "@/components/EmptyState";
 import { createClient } from "@/lib/supabase/client";
 import { scoreClub2CoachMatch, type Club2CoachScoreBreakdown } from "@/lib/scoring";
@@ -102,7 +103,7 @@ function Club2CoachAdmin() {
     supabase.from("club_postcode_conflicts").select("club_id").then(({ data }) => setPostcodeConflicts(new Set((data ?? []).map((r) => r.club_id)).size));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const [tab, setTab] = useState<Tab>("unpaid");
+  const [tab, setTab] = useState<Tab>("overview");
 
   const [coachListings, setCoachListings] = useState<Club2CoachCoachListing[]>([]);
   const [vacancies, setVacancies] = useState<Club2CoachClubVacancy[]>([]);
@@ -1416,7 +1417,7 @@ function Club2CoachAdmin() {
       <EmailFailureBanner />
 
       {([
-        { label: "Operations", bar: "#191B41", bg: "rgba(25,27,65,0.06)", tabs: ["unpaid", "overview", "matches", "weighting", "listings", "clubs", "admins", "support", "people", "payments"] as Tab[] },
+        { label: "Operations", bar: "#191B41", bg: "rgba(25,27,65,0.06)", tabs: ["overview", "unpaid", "matches", "weighting", "listings", "clubs", "admins", "support", "people", "payments"] as Tab[] },
         { label: "Marketing & tools", bar: "#B8935A", bg: "rgba(184,147,90,0.14)", tabs: ["promos", "invites", "announcements", "map", "guide"] as Tab[] },
       ]).map((group, gi) => (
         <div
@@ -1475,7 +1476,19 @@ function Club2CoachAdmin() {
       )}
 
       {tab === "overview" && (
-        <AdminOverview coachListings={coachListings} vacancies={vacancies} shares={shares} people={people} />
+        <>
+          <AdminToDo
+            coachListings={coachListings}
+            vacancies={vacancies}
+            shares={shares}
+            unpaidCount={unpaidCoaches.length + unpaidVacancies.length + topupRequests.length}
+            supportOpen={supportQueries.filter((q) => q.status === "open").length}
+            newSignups={newSignupsCount}
+            postcodeConflicts={postcodeConflicts}
+            go={(t) => setTab(t as Tab)}
+          />
+          <AdminOverview coachListings={coachListings} vacancies={vacancies} shares={shares} people={people} />
+        </>
       )}
 
       {tab === "unpaid" && (
