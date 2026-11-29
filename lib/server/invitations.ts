@@ -256,11 +256,10 @@ type Settings = {
 };
 
 async function loadSettings(service: SupabaseClient): Promise<Settings> {
-  const { data } = await service
-    .from("platform_settings")
-    .select("invite_auto_send, invite_daily_limit, reminders_enabled, club_invite_enabled, club_invite_share, club_invite_regions, club_invite_states")
-    .limit(1)
-    .maybeSingle();
+  const cols = "invite_auto_send, invite_daily_limit, reminders_enabled, club_invite_enabled, club_invite_share, club_invite_regions";
+  let { data, error } = await service.from("platform_settings").select(`${cols}, club_invite_states`).limit(1).maybeSingle();
+  // If the club_invite_states migration hasn't been run yet, carry on without it (Victoria only) instead of failing.
+  if (error) ({ data } = await service.from("platform_settings").select(cols).limit(1).maybeSingle());
   const d = (data ?? {}) as Record<string, unknown>;
   return {
     autoSend: d.invite_auto_send === true,
