@@ -16,8 +16,8 @@
 //   POST { action: "optout_test" }      -> send the "no thanks" confirmation to the signed-in admin only
 //   POST { action: "club_test", variant } -> send club invitation version A or B to the signed-in admin only
 //   POST { action: "club_ab_stats" }      -> sent / signed up / no thanks for club invitation versions A and B
-//   POST { action: "club_settings", enabled, share, regions } -> club invitations on/off, % of each day, regions
-//   POST { action: "club_list" }          -> Victorian clubs with their region and invite status (for a CSV to fill in)
+//   POST { action: "club_settings", enabled, share, regions, states } -> club invitations on/off, % of each day, regions
+//   POST { action: "club_list" }          -> clubs (state VIC or TAS) with their region and invite status (for a CSV to fill in)
 //   POST { action: "club_regions_import", csv } -> set each club's region from a CSV (club, region)
 //   POST { action: "clear_pending" }      -> remove everyone NOT yet emailed (status pending, no reminder sent); sent, failed and "no thanks" people stay
 //   POST { action: "club_optout", email } -> never email this club contact
@@ -80,6 +80,7 @@ export async function POST(req: Request) {
     enabled?: boolean;
     share?: number;
     regions?: string[];
+    states?: string[];
     name?: string;
     state?: string;
     region?: string;
@@ -87,6 +88,9 @@ export async function POST(req: Request) {
     variant?: string;
   };
   const service = createServiceClient();
+  // Club invitations can be run for Victoria or Tasmania (the states with club records). Defaults to Victoria.
+  const CLUB_STATES = ["VIC", "TAS"];
+  const clubState = CLUB_STATES.includes(body.state ?? "") ? (body.state as string) : "VIC";
 
   if (body.action === "import") {
     const rows = parseCsv(body.csv ?? "");
@@ -253,7 +257,7 @@ export async function POST(req: Request) {
   if (body.action === "club_test") {
     if (!auth.email) return NextResponse.json({ ok: false, error: "No admin email on this session." }, { status: 400 });
     const v = body.variant === "B" ? "B" : "A";
-    const ok = await sendEmail({ to: auth.email, subject: `TEST (version ${v}): ${clubInviteSubject(v)}`, text: clubInviteText("Example Football Club", "VIC", v) });
+    const ok = await sendEmail({ to: auth.email, subject: `TEST (version ${v}): ${clubInviteSubject(v)}`, text: clubInviteText("Example Football Club", clubState, v) });
     return NextResponse.json({ ok, to: auth.email, variant: v });
   }
 
@@ -266,11 +270,12 @@ export async function POST(req: Request) {
     if (!Number.isFinite(share) || share < 0 || share > 100) {
       return NextResponse.json({ ok: false, error: "The share must be between 0 and 100." }, { status: 400 });
     }
-    const valid = new Set(REGIONS_BY_STATE.VIC as readonly string[]);
+    const states = Array.from(new Set((body.states ?? ["VIC"]).filter((x) => CLUB_STATES.includes(x))));
+    const valid = new Set(states.flatMap((x) => REGIONS_BY_STATE[x] as readonly string[]));
     const regions = Array.from(new Set((body.regions ?? []).filter((r) => valid.has(r))));
     const { error } = await service
       .from("platform_settings")
-      .update({ club_invite_enabled: body.enabled === true, club_invite_share: share, club_invite_regions: regions })
+      .update({ club_invite_enabled: body.enabled === true, club_invite_share: share, club_invite_regions: regions, club_invite_states: states })
       .not("id", "is", null);
     if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
     return NextResponse.json({ ok: true, ...(await counts()) });
@@ -281,7 +286,7 @@ export async function POST(req: Request) {
       service
         .from("club_contacts")
         .select("club_id, email, do_not_contact, contacted_at, invite_sent_at, clubs!inner(name, state, region)")
-        .eq("clubs.state", "VIC")
+        .eq("clubs.state", clubState)
         .order("club_id")
         .range(a, b)
     );
@@ -293,7 +298,7 @@ export async function POST(req: Request) {
       service
         .from("club_extra_contacts")
         .select("email, do_not_contact, contacted_at, invite_sent_at, clubs!inner(name, state, region)")
-        .eq("clubs.state", "VIC")
+        .eq("clubs.state", clubState)
         .order("id")
         .range(a, b)
     );
@@ -310,9 +315,9 @@ export async function POST(req: Request) {
     const ci = header.indexOf("club");
     const ri = header.indexOf("region");
     if (ci < 0 || ri < 0) return NextResponse.json({ ok: false, error: "The CSV needs club and region columns." }, { status: 400 });
-    const canonical = new Map((REGIONS_BY_STATE.VIC as readonly string[]).map((r) => [r.toLowerCase(), r]));
+    const canonical = new Map((REGIONS_BY_STATE[clubState] as readonly string[]).map((r) => [r.toLowerCase(), r]));
     const clubs = await fetchAll<{ id: string; name: string; state: string }>((a, b) =>
-      service.from("clubs").select("id, name, state").eq("state", "VIC").order("id").range(a, b)
+      service.from("clubs").select("id, name, state").eq("state", clubState).order("id").range(a, b)
     );
     const byName = new Map(clubs.map((c) => [c.name.trim().toLowerCase(), c]));
     const out = { updated: 0, blank: 0, unknownRegion: 0, unknownClub: 0 };
@@ -364,13 +369,13 @@ export async function POST(req: Request) {
     if (!name) return NextResponse.json({ ok: false, error: "Enter the club's name." }, { status: 400 });
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) return NextResponse.json({ ok: false, error: "That doesn't look like a valid email address." }, { status: 400 });
     const regionRaw = (body.region ?? "").trim();
-    const region = regionRaw ? (REGIONS_BY_STATE.VIC as readonly string[]).find((r) => r.toLowerCase() === regionRaw.toLowerCase()) : undefined;
+    const region = regionRaw ? (REGIONS_BY_STATE[clubState] as readonly string[]).find((r) => r.toLowerCase() === regionRaw.toLowerCase()) : undefined;
     if (regionRaw && !region) return NextResponse.json({ ok: false, error: "That region isn't on the list." }, { status: 400 });
-    const { data: found } = await service.from("clubs").select("id, name, region").eq("state", "VIC").ilike("name", name.replace(/[%_]/g, "")).limit(1);
+    const { data: found } = await service.from("clubs").select("id, name, region").eq("state", clubState).ilike("name", name.replace(/[%_]/g, "")).limit(1);
     let clubId = found?.[0]?.id as string | undefined;
     let created = false;
     if (!clubId) {
-      const { data: made, error: cErr } = await service.from("clubs").insert({ name, state: "VIC", ...(region ? { region } : {}) }).select("id").single();
+      const { data: made, error: cErr } = await service.from("clubs").insert({ name, state: clubState, ...(region ? { region } : {}) }).select("id").single();
       if (cErr || !made) return NextResponse.json({ ok: false, error: cErr?.message ?? "Couldn't create the club." }, { status: 500 });
       clubId = made.id;
       created = true;

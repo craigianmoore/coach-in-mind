@@ -10,7 +10,14 @@ type ClubRow = { club: string; region: string; email: string; status: string };
 // is ticked here, so clubs are invited where coaches already are. Needs a master-admin session; sending happens on the
 // server alongside the coach invitations (see the Invites tab above).
 export default function ClubInvitationsPanel() {
-  const regionsAll = REGIONS_BY_STATE.VIC as readonly string[];
+  const STATES = [
+    { code: "VIC", label: "Victoria" },
+    { code: "TAS", label: "Tasmania" },
+  ];
+  const [states, setStates] = useState<string[]>(["VIC"]); // states club invitations go to
+  const [workState, setWorkState] = useState("VIC"); // the state the list, CSV and add-by-hand steps below work on
+  const regionsAll = states.flatMap((x) => REGIONS_BY_STATE[x] as readonly string[]);
+  const workRegions = REGIONS_BY_STATE[workState] as readonly string[];
   const [counts, setCounts] = useState<Counts | null>(null);
   const [enabled, setEnabled] = useState(false);
   const [share, setShare] = useState(25);
@@ -35,6 +42,7 @@ export default function ClubInvitationsPanel() {
     setEnabled(j.clubEnabled);
     setShare(j.clubShare);
     setRegions(j.clubRegions ?? []);
+    setStates(j.clubStates && j.clubStates.length ? j.clubStates : ["VIC"]);
   }
 
   useEffect(() => {
@@ -54,7 +62,7 @@ export default function ClubInvitationsPanel() {
 
   async function loadClubs() {
     setBusy(true);
-    const j = await call({ action: "club_list" });
+    const j = await call({ action: "club_list", state: workState });
     if (j.ok) setRows(j.rows);
     else setMsg(j.error ?? "Failed");
     setBusy(false);
@@ -66,14 +74,14 @@ export default function ClubInvitationsPanel() {
     const csv = ["club,region,email,status", ...rows.map((r) => [r.club, r.region, r.email, r.status].map(esc).join(","))].join("\n");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
-    a.download = "victorian-clubs.csv";
+    a.download = `${workState.toLowerCase()}-clubs.csv`;
     a.click();
   }
 
   async function onFile(f: File | undefined) {
     if (!f) return;
     const csv = await f.text();
-    await run({ action: "club_regions_import", csv }, (j) =>
+    await run({ action: "club_regions_import", csv, state: workState }, (j) =>
       `Regions set for ${j.updated} clubs. Skipped: ${j.blank} with no region, ${j.unknownRegion} with a region not on the list, ${j.unknownClub} club names not found.`
     );
     loadClubs();
@@ -84,9 +92,9 @@ export default function ClubInvitationsPanel() {
 
   return (
     <div className="mt-10 flex max-w-xl flex-col gap-4 border-t border-gray-200 pt-6 text-sm">
-      <h2 className="text-base font-bold text-gray-800">Club invitations (Victoria)</h2>
+      <h2 className="text-base font-bold text-gray-800">Club invitations</h2>
       <p className="text-gray-600">
-        Invites Victorian clubs, only in the regions you tick, so clubs hear from us where coaches already are. It stays off until you switch it on, and it
+        Invites clubs in the states and regions you tick, so clubs hear from us where coaches already are. It stays off until you switch it on, and it
         shares the daily limit above: clubs get the percentage you choose and coaches get the rest. Each club contact is emailed once.
       </p>
 
@@ -104,9 +112,12 @@ export default function ClubInvitationsPanel() {
       <div className="flex flex-col gap-1">
         <span className="font-semibold text-gray-700">1. Give each club a region</span>
         <span className="text-xs text-gray-500">
-          Download the list, fill in the region column using these exact names ({regionsAll.join(", ")}), then upload it. Clubs left blank are not invited.
+          Download the list, fill in the region column using these exact names ({workRegions.join(", ")}), then upload it. Clubs left blank are not invited.
         </span>
         <div className="flex flex-wrap items-center gap-2">
+          <select value={workState} onChange={(e) => { setWorkState(e.target.value); setRows(null); }} className="rounded border border-gray-300 px-2 py-1.5">
+            {STATES.map((x) => <option key={x.code} value={x.code}>{x.label}</option>)}
+          </select>
           <button onClick={loadClubs} disabled={busy} className="rounded-lg border border-gray-300 px-3 py-1.5 font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50">
             {rows ? "Refresh clubs" : "Load clubs"}
           </button>
@@ -128,6 +139,15 @@ export default function ClubInvitationsPanel() {
           <input type="number" min={0} max={100} value={share} onChange={(e) => setShare(Number(e.target.value))} className="w-20 rounded border border-gray-300 px-2 py-1" />
           <span>% (coaches get the rest)</span>
         </label>
+        <div className="flex flex-wrap gap-4">
+          <span className="font-semibold text-gray-700">States to invite:</span>
+          {STATES.map((x) => (
+            <label key={x.code} className="flex items-center gap-2">
+              <input type="checkbox" checked={states.includes(x.code)} onChange={() => setStates((cur) => (cur.includes(x.code) ? cur.filter((y) => y !== x.code) : [...cur, x.code]))} />
+              <span>{x.label}</span>
+            </label>
+          ))}
+        </div>
         <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
           {regionsAll.map((r) => (
             <label key={r} className="flex items-center gap-2">
@@ -141,7 +161,7 @@ export default function ClubInvitationsPanel() {
         </div>
         <button
           disabled={busy}
-          onClick={() => run({ action: "club_settings", enabled, share, regions }, () => "Saved.")}
+          onClick={() => run({ action: "club_settings", enabled, share, regions, states }, () => "Saved.")}
           className="w-fit rounded-lg bg-brand-navy px-3 py-1.5 font-semibold text-white hover:opacity-90 disabled:opacity-50"
         >
           Save
@@ -221,12 +241,12 @@ export default function ClubInvitationsPanel() {
           <input type="email" value={addEmail} onChange={(e) => setAddEmail(e.target.value)} placeholder="secretary@club.com" className="w-56 rounded border border-gray-300 px-2 py-1" />
           <select value={addRegion} onChange={(e) => setAddRegion(e.target.value)} className="rounded border border-gray-300 px-2 py-1">
             <option value="">Region (keep existing)</option>
-            {regionsAll.map((r) => <option key={r} value={r}>{r}</option>)}
+            {workRegions.map((r) => <option key={r} value={r}>{r}</option>)}
           </select>
           <button
             disabled={busy || !addClub.trim() || !addEmail.includes("@")}
             onClick={() =>
-              run({ action: "club_add", name: addClub, email: addEmail, region: addRegion, second: addSecond }, (j) =>
+              run({ action: "club_add", state: workState, name: addClub, email: addEmail, region: addRegion, second: addSecond }, (j) =>
                 `${j.second ? "Second contact added. " : ""}${j.created ? "New club created. " : j.replaced ? "Contact email replaced. " : "Contact added. "}${j.noRegion ? "It has no region yet, so it won't be invited until you set one. " : ""}${j.doNotContact ? "This club is marked do not contact. " : ""}`.trim() || "Saved."
               ).then(() => { setAddClub(""); setAddEmail(""); setAddRegion(""); setAddSecond(false); loadClubs(); })
             }
