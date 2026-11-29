@@ -47,6 +47,8 @@ export default function AdminOverview({
 }) {
   const [view, setView] = useState<View>("applications");
   const [q, setQ] = useState("");
+  // Hot areas sorting: first click on a heading sorts high to low, second click low to high.
+  const [areaSort, setAreaSort] = useState<{ key: string; desc: boolean } | null>(null);
   const [founding, setFounding] = useState<{ enabled: boolean; lim: number; used: number } | null>(null);
   useEffect(() => {
     createClient()
@@ -165,6 +167,18 @@ export default function AdminOverview({
     .map(([postcode, c]) => ({ postcode, ...c, total: c.coaches + c.vacancies }))
     .sort((x, y) => y.total - x.total)
     .filter((r) => !ql || r.postcode.includes(ql));
+
+  const areaVal = (r: Record<string, unknown>, k: string) => (k === "postcode" ? (/^\d+$/.test(String(r.postcode)) ? Number(r.postcode) : -1) : Number(r[k]) || 0);
+  const sortedAreaRows = areaSort ? [...areaRows].sort((a, b) => (areaVal(b, areaSort.key) - areaVal(a, areaSort.key)) * (areaSort.desc ? 1 : -1)) : areaRows;
+  const areaMax = Math.max(1, ...areaRows.map((r) => r.total));
+  const areaTh = (key: string, label: string) => (
+    <th className="px-3 py-2">
+      <button type="button" onClick={() => setAreaSort((c) => (c && c.key === key ? { key, desc: !c.desc } : { key, desc: true }))} className="flex items-center gap-1 font-semibold uppercase">
+        {label}
+        <span className="text-[10px]">{areaSort?.key === key ? (areaSort.desc ? "▼" : "▲") : "↕"}</span>
+      </button>
+    </th>
+  );
 
   const kindOf = (status: string, filled: boolean) => (filled || status === "filled" ? "filled" : status === "active" ? "active" : "other");
 
@@ -419,15 +433,15 @@ export default function AdminOverview({
               <table className="w-full text-left text-sm">
                 <thead className="bg-gray-50 text-xs uppercase text-gray-500">
                   <tr>
-                    <th className="px-3 py-2">Postcode</th>
-                    <th className="px-3 py-2">Coaches</th>
-                    <th className="px-3 py-2">Vacancies</th>
-                    <th className="px-3 py-2">Matches</th>
-                    <th className="px-3 py-2">Demand</th>
+                    {areaTh("postcode", "Postcode")}
+                    {areaTh("coaches", "Coaches")}
+                    {areaTh("vacancies", "Vacancies")}
+                    {areaTh("matches", "Matches")}
+                    {areaTh("total", "Demand")}
                   </tr>
                 </thead>
                 <tbody>
-                  {areaRows.map((r) => (
+                  {sortedAreaRows.map((r) => (
                     <tr key={r.postcode} className="border-t">
                       <td className="px-3 py-2 font-medium">{r.postcode}</td>
                       <td className="px-3 py-2">
@@ -441,7 +455,7 @@ export default function AdminOverview({
                         <div className="h-2 w-28 rounded bg-gray-100">
                           <div
                             className="h-2 rounded bg-orange-400"
-                            style={{ width: `${Math.round((r.total / areaRows[0].total) * 100)}%` }}
+                            style={{ width: `${Math.round((r.total / areaMax) * 100)}%` }}
                           />
                         </div>
                       </td>

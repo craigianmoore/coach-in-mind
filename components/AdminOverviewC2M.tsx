@@ -42,6 +42,8 @@ export default function AdminOverviewC2M({
   requests: Coach2MentorRequest[];
   people: Record<string, P>;
 }) {
+  // Hot areas sorting: first click on a heading sorts high to low, second click low to high.
+  const [areaSort, setAreaSort] = useState<{ key: string; desc: boolean } | null>(null);
   const [view, setView] = useState<View>("applications");
   const [q, setQ] = useState("");
   const [openIds, setOpenIds] = useState<Set<string>>(new Set());
@@ -111,6 +113,18 @@ export default function AdminOverviewC2M({
   const areaRows = Array.from(areaMap.entries())
     .map(([postcode, c]) => ({ postcode, ...c, total: c.coaches + c.mentors }))
     .sort((x, y) => y.total - x.total);
+
+  const areaVal = (r: Record<string, unknown>, k: string) => (k === "postcode" ? (/^\d+$/.test(String(r.postcode)) ? Number(r.postcode) : -1) : Number(r[k]) || 0);
+  const sortedAreaRows = areaSort ? [...areaRows].sort((a, b) => (areaVal(b, areaSort.key) - areaVal(a, areaSort.key)) * (areaSort.desc ? 1 : -1)) : areaRows;
+  const areaMax = Math.max(1, ...areaRows.map((r) => r.total));
+  const areaTh = (key: string, label: string) => (
+    <th className="px-3 py-2">
+      <button type="button" onClick={() => setAreaSort((c) => (c && c.key === key ? { key, desc: !c.desc } : { key, desc: true }))} className="flex items-center gap-1 font-semibold uppercase">
+        {label}
+        <span className="text-[10px]">{areaSort?.key === key ? (areaSort.desc ? "▼" : "▲") : "↕"}</span>
+      </button>
+    </th>
+  );
 
   function exportCsv() {
     const today = new Date().toISOString().slice(0, 10);
@@ -344,21 +358,21 @@ export default function AdminOverviewC2M({
               <table className="w-full text-left text-sm">
                 <thead className="bg-gray-50 text-xs uppercase text-gray-500">
                   <tr>
-                    <th className="px-3 py-2">Postcode</th>
-                    <th className="px-3 py-2">Seeking a mentor</th>
-                    <th className="px-3 py-2">Mentors</th>
-                    <th className="px-3 py-2">Demand</th>
+                    {areaTh("postcode", "Postcode")}
+                    {areaTh("coaches", "Seeking a mentor")}
+                    {areaTh("mentors", "Mentors")}
+                    {areaTh("total", "Demand")}
                   </tr>
                 </thead>
                 <tbody>
-                  {areaRows.map((r) => (
+                  {sortedAreaRows.map((r) => (
                     <tr key={r.postcode} className="border-t">
                       <td className="px-3 py-2 font-medium">{r.postcode}</td>
                       <td className="px-3 py-2">{r.coaches}</td>
                       <td className="px-3 py-2">{r.mentors}</td>
                       <td className="px-3 py-2">
                         <div className="h-2 w-28 rounded bg-gray-100">
-                          <div className="h-2 rounded bg-orange-400" style={{ width: `${Math.round((r.total / areaRows[0].total) * 100)}%` }} />
+                          <div className="h-2 rounded bg-orange-400" style={{ width: `${Math.round((r.total / areaMax) * 100)}%` }} />
                         </div>
                       </td>
                     </tr>
