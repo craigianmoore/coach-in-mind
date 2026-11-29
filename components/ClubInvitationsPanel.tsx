@@ -16,7 +16,6 @@ export default function ClubInvitationsPanel() {
   ];
   const [states, setStates] = useState<string[]>(["VIC"]); // states club invitations go to
   const [workState, setWorkState] = useState("VIC"); // the state the list, CSV and add-by-hand steps below work on
-  const regionsAll = states.flatMap((x) => REGIONS_BY_STATE[x] as readonly string[]);
   const workRegions = REGIONS_BY_STATE[workState] as readonly string[];
   const [counts, setCounts] = useState<Counts | null>(null);
   const [enabled, setEnabled] = useState(false);
@@ -139,26 +138,29 @@ export default function ClubInvitationsPanel() {
           <input type="number" min={0} max={100} value={share} onChange={(e) => setShare(Number(e.target.value))} className="w-20 rounded border border-gray-300 px-2 py-1" />
           <span>% (coaches get the rest)</span>
         </label>
-        <div className="flex flex-wrap gap-4">
-          <span className="font-semibold text-gray-700">States to invite:</span>
-          {STATES.map((x) => (
-            <label key={x.code} className="flex items-center gap-2">
-              <input type="checkbox" checked={states.includes(x.code)} onChange={() => setStates((cur) => (cur.includes(x.code) ? cur.filter((y) => y !== x.code) : [...cur, x.code]))} />
-              <span>{x.label}</span>
-            </label>
-          ))}
-        </div>
-        <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
-          {regionsAll.map((r) => (
-            <label key={r} className="flex items-center gap-2">
-              <input type="checkbox" checked={regions.includes(r)} onChange={() => toggle(r)} />
-              <span>
-                {r}
-                {perRegion(r) !== null && <span className="text-gray-500"> ({perRegion(r)} clubs to invite)</span>}
-              </span>
-            </label>
-          ))}
-        </div>
+        <span className="text-xs text-gray-500">Tick a state to invite its clubs, then tick the regions you want. Regions of an unticked state are ignored.</span>
+        {STATES.map((x) => {
+          const on = states.includes(x.code);
+          return (
+            <div key={x.code} className={`rounded-lg border p-3 ${on ? "border-brand-navy bg-white" : "border-gray-200 bg-gray-50"}`}>
+              <label className="flex items-center gap-2 font-semibold text-gray-800">
+                <input type="checkbox" checked={on} onChange={() => setStates((cur) => (cur.includes(x.code) ? cur.filter((y) => y !== x.code) : [...cur, x.code]))} />
+                <span>{x.label}</span>
+              </label>
+              <div className={`mt-2 grid grid-cols-1 gap-1 sm:grid-cols-2 ${on ? "" : "opacity-50"}`}>
+                {(REGIONS_BY_STATE[x.code] as readonly string[]).map((r) => (
+                  <label key={r} className="flex items-center gap-2">
+                    <input type="checkbox" disabled={!on} checked={regions.includes(r)} onChange={() => toggle(r)} />
+                    <span>
+                      {r}
+                      {x.code === workState && perRegion(r) !== null && <span className="text-gray-500"> ({perRegion(r)} clubs to invite)</span>}
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </div>
+          );
+        })}
         <button
           disabled={busy}
           onClick={() => run({ action: "club_settings", enabled, share, regions, states }, () => "Saved.")}
