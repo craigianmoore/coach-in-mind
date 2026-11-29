@@ -110,6 +110,8 @@ story.append(Paragraph(
 
 story.append(Paragraph("A normal day", h2_style))
 story.append(bullets([
+    "<b>Overview</b> — start here. It is the first tab and opens by default. <b>What's happening</b> shows coaches and vacancies live, introductions made, roles filled and invitations sent, plus the mail-out status. "
+    "The <b>To do</b> list below it says what needs you (unpaid items, matches to approve, vacancies or coaches not yet introduced, clubs sitting on an unanswered introduction for over 14 days, support questions, new sign-ups, postcode conflicts, and mail-out steps such as switching auto-send on, planning the next round once a mail-out finishes, or sending the finish-your-profile email). Each item has a button that opens the right tab. When nothing needs you it says so.",
     "<b>Unpaid</b> — anything waiting for payment or a top-up. Mark paid or gift an introduction when it's right to.",
     "<b>Matches</b> — approve or reject new suggestions (below). Opening this tab also runs the auto-match, so new suggestions appear by themselves.",
     "<b>Support</b> and <b>People</b> — reply to queries; the People tab shows how many new sign-ups there are.",
@@ -165,7 +167,7 @@ story.append(Paragraph("What each tab is for", h2_style))
 story.append(Paragraph("Operations", h3_style))
 story.append(bullets([
     "<b>Unpaid</b> — listings, vacancies and top-up requests waiting for payment.",
-    "<b>Overview</b> — summary figures.",
+    "<b>Overview</b> — the first tab: a what's-happening summary, the to-do list described above, then the full applications, matches and filled-roles lists.",
     "<b>Matches</b> — described above.",
     "<b>Loading</b> — the scoring weights (how much each criterion counts), and the switch for using real distance between postcodes (off at present).",
     "<b>Listings</b> — every coach listing and club vacancy, <b>newest first</b>, with old edited copies (superseded) and deleted rows at the bottom. "
