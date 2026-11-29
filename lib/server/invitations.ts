@@ -7,7 +7,7 @@ export const INVITE_SUBJECT = "Have you found a coaching role for next season?";
 export const DEFAULT_DAILY_LIMIT = 150;
 export const SEND_HOURS_PER_DAY = 9; // the hourly runs between 9am and 5pm Melbourne time
 export const REMINDER_AFTER_DAYS = 4; // a reminder goes only to people who were invited at least this long ago
-export const CLUB_INVITE_STATES = ["VIC"]; // club invitations are Victoria-only for now
+export const DEFAULT_CLUB_INVITE_STATES = ["VIC"]; // which states club invitations go to is a setting on the Invites tab
 
 // How each state reads in "as a ___ football coach". Unknown or blank falls back to plain "football coach",
 // so nobody is ever told they are from a state they are not.
@@ -252,14 +252,14 @@ type Settings = {
   clubEnabled: boolean;
   clubShare: number;
   clubRegions: string[];
+  clubStates: string[];
 };
 
 async function loadSettings(service: SupabaseClient): Promise<Settings> {
-  const { data } = await service
-    .from("platform_settings")
-    .select("invite_auto_send, invite_daily_limit, reminders_enabled, club_invite_enabled, club_invite_share, club_invite_regions")
-    .limit(1)
-    .maybeSingle();
+  const cols = "invite_auto_send, invite_daily_limit, reminders_enabled, club_invite_enabled, club_invite_share, club_invite_regions";
+  let { data, error } = await service.from("platform_settings").select(`${cols}, club_invite_states`).limit(1).maybeSingle();
+  // If the club_invite_states migration hasn't been run yet, carry on without it (Victoria only) instead of failing.
+  if (error) ({ data } = await service.from("platform_settings").select(cols).limit(1).maybeSingle());
   const d = (data ?? {}) as Record<string, unknown>;
   return {
     autoSend: d.invite_auto_send === true,
@@ -268,6 +268,7 @@ async function loadSettings(service: SupabaseClient): Promise<Settings> {
     clubEnabled: d.club_invite_enabled === true,
     clubShare: typeof d.club_invite_share === "number" ? Math.max(0, Math.min(100, d.club_invite_share)) : 25,
     clubRegions: Array.isArray(d.club_invite_regions) ? (d.club_invite_regions as string[]) : [],
+    clubStates: Array.isArray(d.club_invite_states) && d.club_invite_states.length ? (d.club_invite_states as string[]) : DEFAULT_CLUB_INVITE_STATES,
   };
 }
 
@@ -308,11 +309,11 @@ type ClubTable = "club_contacts" | "club_extra_contacts";
 const CLUB_TABLES: ClubTable[] = ["club_contacts", "club_extra_contacts"];
 const keyCol = (t: ClubTable) => (t === "club_contacts" ? "club_id" : "id");
 
-function eligibleClubQuery(service: SupabaseClient, select: string, opts: { head?: boolean } = {}, table: ClubTable = "club_contacts") {
+function eligibleClubQuery(service: SupabaseClient, select: string, opts: { head?: boolean } = {}, table: ClubTable = "club_contacts", states: string[] = DEFAULT_CLUB_INVITE_STATES) {
   return service
     .from(table)
     .select(select, opts.head ? { count: "exact", head: true } : undefined)
-    .in("clubs.state", CLUB_INVITE_STATES)
+    .in("clubs.state", states)
     .eq("do_not_contact", false)
     .is("invite_sent_at", null)
     .is("contacted_at", null);
@@ -331,7 +332,7 @@ export async function inviteCounts(service: SupabaseClient) {
   const st = await loadSettings(service);
 
   const clubCount = async (build: (q: any) => any) => {
-    const rs = await Promise.all(CLUB_TABLES.map((tb) => build(eligibleClubQuery(service, `${keyCol(tb)}, clubs!inner(state, region)`, { head: true }, tb))));
+    const rs = await Promise.all(CLUB_TABLES.map((tb) => build(eligibleClubQuery(service, `${keyCol(tb)}, clubs!inner(state, region)`, { head: true }, tb, st.clubStates))));
     return rs.reduce((s: number, r: { count: number | null }) => s + (r.count ?? 0), 0);
   };
   // Plain counts over both contact tables.
@@ -382,6 +383,7 @@ export async function inviteCounts(service: SupabaseClient) {
     clubEnabled: st.clubEnabled,
     clubShare: st.clubShare,
     clubRegions: st.clubRegions,
+    clubStates: st.clubStates,
     clubsEligible,
     clubsSent,
     clubsNoRegion,
@@ -646,11 +648,12 @@ type ClubRow = { table: ClubTable; key: string; club_id: string; email: string; 
 // Invitations to Victorian club contacts (main first, then second contacts), only in the regions the admin has switched on.
 export async function sendClubInviteBatch(service: SupabaseClient, n: number, regions: string[]): Promise<BatchResult> {
   if (n <= 0 || regions.length === 0) return NONE;
+  const states = (await loadSettings(service)).clubStates;
   const todo: ClubRow[] = [];
   for (const tb of CLUB_TABLES) {
     const room = n - todo.length;
     if (room <= 0) break;
-    const { data } = await eligibleClubQuery(service, `${keyCol(tb)}, club_id, email, clubs!inner(name, state, region)`, {}, tb)
+    const { data } = await eligibleClubQuery(service, `${keyCol(tb)}, club_id, email, clubs!inner(name, state, region)`, {}, tb, states)
       .in("clubs.region", regions)
       .order("club_id", { ascending: true })
       .limit(room);

@@ -23,6 +23,7 @@ export type Counts = {
   clubEnabled: boolean;
   clubShare: number;
   clubRegions: string[];
+  clubStates?: string[];
   clubsEligible: number;
   clubsSent: number;
   clubsNoRegion: number;

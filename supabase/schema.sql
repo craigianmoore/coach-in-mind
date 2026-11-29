@@ -4261,3 +4261,5 @@ as $$
 $$;
 revoke all on function get_my_intro_badges(uuid) from public, anon;
 grant execute on function get_my_intro_badges(uuid) to authenticated;
+-- Which states club invitations go to (Victoria and/or Tasmania). Default Victoria only, as before.
+alter table platform_settings add column if not exists club_invite_states text[] not null default '{VIC}';
