@@ -341,6 +341,13 @@ export async function inviteCounts(service: SupabaseClient) {
     return rs.reduce((s: number, r: { count: number | null }) => s + (r.count ?? 0), 0);
   };
   const [round2Due, clubRound2Due] = await Promise.all([round2Candidates(service), clubRound2Candidates(service)]);
+  // Round 2 sends are counted too: in total, and in the last 24 hours (they count towards the daily limit).
+  const [r2CoachSent, r2CoachLast24h, r2ClubSent, r2ClubLast24h] = await Promise.all([
+    count((q) => q.not("round2_sent_at", "is", null)),
+    count((q) => q.gt("round2_sent_at", since)),
+    clubBoth((q) => q.not("round2_sent_at", "is", null)),
+    clubBoth((q) => q.gt("round2_sent_at", since)),
+  ]);
   const [pending, sent, failed, optout, sending, coachSentLast24h, remindersSent, remindersLast24h, remindersWaiting, due, clubsLast24h, clubsSent, clubsEligible, clubsNoRegion, clubRemindersDue, clubRemindersSent, clubRemindersLast24h, clubRemindersWaiting] =
     await Promise.all([
       count((q) => q.eq("status", "pending")),
@@ -369,7 +376,8 @@ export async function inviteCounts(service: SupabaseClient) {
     optout,
     sending,
     // Everything that has gone out in the last 24 hours counts towards the daily limit.
-    sentLast24h: coachSentLast24h + remindersLast24h + clubsLast24h + clubRemindersLast24h,
+    sentLast24h: coachSentLast24h + remindersLast24h + clubsLast24h + clubRemindersLast24h + r2CoachLast24h + r2ClubLast24h,
+    round2Sent: r2CoachSent + r2ClubSent,
     dailyCap: st.dailyLimit,
     perRun: perRunFor(st.dailyLimit),
     autoSend: st.autoSend,
@@ -767,7 +775,7 @@ export async function runInviteAutoSend(
       await notify("Invitation sending: some emails failed", `${failed} email${failed === 1 ? "" : "s"} failed to send in the latest run. Check your Resend logs. Automatic sending is still on.`);
     }
   }
-  const summary = `${counts.pending} invitations waiting, ${counts.remindersEnabled ? `${counts.remindersDue} reminders due (${counts.remindersWaiting} more not yet due), ` : ""}${counts.clubEnabled ? `${counts.clubsEligible} clubs waiting, ` : ""}${counts.failed} failed, ${counts.optout} marked no thanks.`;
+  const summary = `${counts.pending} invitations waiting, ${counts.remindersEnabled ? `${counts.remindersDue} reminders due (${counts.remindersWaiting} more not yet due), ` : ""}${counts.clubEnabled ? `${counts.clubsEligible} clubs waiting, ` : ""}${counts.clubEnabled || counts.round2Due > 0 ? `${counts.round2Due} coaches and ${counts.clubRound2Due} clubs due the refreshed round 2 email (${counts.round2Sent} sent so far), ` : ""}${counts.failed} failed, ${counts.optout} marked no thanks.`;
   if (allDone(counts)) {
     await service.from("platform_settings").update({ invite_auto_send: false }).not("id", "is", null);
     await notify("Invitation mail-out finished", `Everything has been sent: ${counts.sent} invitations, ${counts.remindersSent} reminders and ${counts.clubsSent} club invitations in total. ${counts.failed} failed, ${counts.optout} marked no thanks. Automatic sending has switched itself off.`);
