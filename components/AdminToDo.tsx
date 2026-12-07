@@ -8,7 +8,7 @@ type Counts = {
   remindersEnabled: boolean; remindersDue: number; remindersWaiting: number; clubRemindersDue: number; clubRemindersWaiting: number;
   round2Due?: number; clubRound2Due?: number; clubEnabled: boolean; clubsEligible: number;
 };
-type Item = { text: string; tab: string; button: string };
+type Item = { text: string; tab: string; button: string; profileEmail?: boolean };
 
 const DAY = 86400_000;
 
@@ -28,6 +28,14 @@ export default function AdminToDo({
 }) {
   const [c, setC] = useState<Counts | null>(null);
   const [noProfile, setNoProfile] = useState<number | null>(null);
+  const [preview, setPreview] = useState<{ subject: string; text: string } | null>(null);
+  const [showPreview, setShowPreview] = useState(false);
+  const [nudgeBusy, setNudgeBusy] = useState(false);
+  const [nudgeMsg, setNudgeMsg] = useState("");
+  async function nudge(body: object) {
+    const res = await fetch("/api/admin/invitations", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    return res.json().catch(() => ({ ok: false, error: "Unexpected response" }));
+  }
   useEffect(() => {
     fetch("/api/admin/invitations").then((r) => r.json()).then((j) => j.ok && setC(j)).catch(() => {});
     fetch("/api/admin/invitations", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "profile_nudge_count" }) })
@@ -71,7 +79,7 @@ export default function AdminToDo({
       items.push({ text: "The mail-out is finished. Plan the next round: load a new list, or write a new message for non-responders.", tab: "invites", button: "Open Invites" });
     }
   }
-  if (noProfile && noProfile > 0) items.push({ text: `${noProfile} people have signed up but not finished a profile. Send the "finish your profile" email.`, tab: "invites", button: "Open Invites" });
+  if (noProfile && noProfile > 0) items.push({ text: `${noProfile} people have signed up but not finished a profile. Send them the "finish your profile" email.`, tab: "invites", button: "Open Invites", profileEmail: true });
 
   const tile = (n: number | string, label: string) => (
     <div className="rounded-lg border border-gray-200 bg-white p-3 text-center">
@@ -103,6 +111,65 @@ export default function AdminToDo({
               <button type="button" onClick={() => go(it.tab)} className="rounded-lg bg-brand-navy px-3 py-1 text-xs font-semibold text-white">
                 {it.button} →
               </button>
+              {it.profileEmail && (
+                <div className="w-full border-t border-amber-200 pt-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={nudgeBusy}
+                      onClick={async () => {
+                        if (!showPreview && !preview) {
+                          const j = await nudge({ action: "profile_nudge_preview" });
+                          if (j.ok) setPreview({ subject: j.subject, text: j.text });
+                        }
+                        setShowPreview((v) => !v);
+                      }}
+                      className="rounded-lg border border-amber-400 bg-white px-3 py-1 text-xs font-semibold text-amber-950 disabled:opacity-50"
+                    >
+                      {showPreview ? "Hide email" : "Read the email"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={nudgeBusy}
+                      onClick={async () => {
+                        setNudgeBusy(true);
+                        const j = await nudge({ action: "profile_nudge_test" });
+                        setNudgeMsg(j.ok ? `Test sent to ${j.to}.` : j.error ?? "Failed");
+                        setNudgeBusy(false);
+                      }}
+                      className="rounded-lg border border-amber-400 bg-white px-3 py-1 text-xs font-semibold text-amber-950 disabled:opacity-50"
+                    >
+                      Send test to me
+                    </button>
+                    <button
+                      type="button"
+                      disabled={nudgeBusy || !noProfile}
+                      onClick={async () => {
+                        const n = Math.min(noProfile ?? 0, 40);
+                        if (!window.confirm(`Send the "finish your profile" email to the next ${n} people who have no profile? This can't be undone.`)) return;
+                        setNudgeBusy(true);
+                        setNudgeMsg("");
+                        const j = await nudge({ action: "profile_nudge_send", count: 40 });
+                        if (j.ok) {
+                          setNoProfile(j.waiting);
+                          setNudgeMsg(`Sent ${j.sent}${j.failed ? `, ${j.failed} failed (picked up next time)` : ""}. ${j.waiting} still waiting.`);
+                        } else setNudgeMsg(j.error ?? "Failed");
+                        setNudgeBusy(false);
+                      }}
+                      className="rounded-lg bg-brand-navy px-3 py-1 text-xs font-semibold text-white disabled:opacity-50"
+                    >
+                      Send to {Math.min(noProfile ?? 0, 40)} people with no profile
+                    </button>
+                  </div>
+                  {nudgeMsg && <p className="mt-2 text-xs">{nudgeMsg}</p>}
+                  {showPreview && preview && (
+                    <div className="mt-2 rounded-lg border border-amber-200 bg-white p-3 text-xs text-gray-800">
+                      <p className="font-semibold">Subject: {preview.subject}</p>
+                      <p className="mt-2 whitespace-pre-wrap">{preview.text.replace(/\*\*/g, "")}</p>
+                    </div>
+                  )}
+                </div>
+              )}
             </li>
           ))}
         </ul>
