@@ -134,13 +134,24 @@ Sign up here: https://www.coachinmind.com.au/signup
 This is the only reminder we'll send. If you'd rather not hear from us again, just reply "no thanks" and we'll remove you.`;
 }
 
-// The club invitation is split-tested: version A is the original, version B opens with "What is your time worth?".
-// A club always gets the same version (decided by its id), so both contacts at one club see the same email.
-export type ClubVariant = "A" | "B";
+// The club invitation has three versions. A is the original and B opens with "What is your time worth?"; both were split
+// evenly (by club id) while the Victorian list went out. C opens with "Unsure of the quality of coach you are about to
+// interview?" and is what every club not yet invited now gets. A club always gets one version, so every contact at it sees the same email.
+export type ClubVariant = "A" | "B" | "C";
 export const CLUB_INVITE_SUBJECT = "Have you filled all your coaching roles?"; // version A
 export const CLUB_INVITE_SUBJECT_B = "What is your time worth?";
-export const clubVariantFor = (clubId: string): ClubVariant => (parseInt(clubId.replace(/[^0-9a-f]/gi, "").slice(-1) || "0", 16) % 2 === 0 ? "A" : "B");
-export const clubInviteSubject = (v: ClubVariant = "A") => (v === "B" ? CLUB_INVITE_SUBJECT_B : CLUB_INVITE_SUBJECT);
+export const CLUB_INVITE_SUBJECT_C = "Unsure of the quality of coach you are about to interview?";
+export const clubInviteSubject = (v: ClubVariant = "A") => (v === "C" ? CLUB_INVITE_SUBJECT_C : v === "B" ? CLUB_INVITE_SUBJECT_B : CLUB_INVITE_SUBJECT);
+
+// Existing clubs keep the version they were first emailed (second contacts included); clubs not yet emailed get C.
+async function variantForClub(service: SupabaseClient, clubId: string): Promise<ClubVariant> {
+  for (const tb of CLUB_TABLES) {
+    const { data } = await service.from(tb).select("invite_variant").eq("club_id", clubId).not("invite_variant", "is", null).limit(1);
+    const v = data?.[0]?.invite_variant as ClubVariant | undefined;
+    if (v) return v;
+  }
+  return "C";
+}
 
 // Written in the "we" voice, signed by the standard Coach In Mind footer. Deliberately no mention of any
 // governing body or Football Victoria.
@@ -148,6 +159,23 @@ export function clubInviteText(clubName: string, state?: string | null, variant:
   const adj = STATE_ADJECTIVE[state ?? ""];
   const what = adj ? `a ${adj} football club` : "a football club";
   const club = clubName.trim() ? `${clubName.trim()} is ${what}` : `you run ${what}`;
+  if (variant === "C") {
+    return `Hi there,
+
+You're receiving this one-off note because ${club}, and clubs often need to find coaches.
+
+Unsure of the quality of coach you are about to interview?
+
+Most clubs pick who to interview from a CV, a recommendation or whoever puts their hand up, and it's a gamble until the interview starts. Coach In Mind improves your chances that you get a better suited candidate to chat to.
+
+Here's how: you tell us the role, age group, ability, competition level and area. At the same time, coaches tell us what they're looking for. We match on fit before we introduce anyone, so the coaches you talk to have already told us they want a role like yours.
+
+Your first introduction is free, with no obligation. Setting up your account and vacancy doesn't use it. Setting up takes about five minutes.
+
+Advertise a vacancy here: https://www.coachinmind.com.au/signup
+
+This isn't a regular newsletter. If you'd rather not hear from us again, just reply "no thanks" and we'll remove you.`;
+  }
   if (variant === "B") {
     return `Hi there,
 
@@ -675,13 +703,13 @@ export async function sendClubInviteBatch(service: SupabaseClient, n: number, re
   for (const r of todo) {
     const { data: claimed } = await service
       .from(r.table)
-      .update({ invite_sent_at: new Date().toISOString(), invite_variant: clubVariantFor(r.club_id) })
+      .update({ invite_sent_at: new Date().toISOString(), invite_variant: await variantForClub(service, r.club_id) })
       .eq(keyCol(r.table), r.key)
       .eq("do_not_contact", false)
       .is("invite_sent_at", null)
       .select(keyCol(r.table));
     if (!claimed || claimed.length === 0) continue;
-    const variant = clubVariantFor(r.club_id);
+    const variant = await variantForClub(service, r.club_id);
     const res = await sendEmailDetailed(
       { to: r.email, subject: clubInviteSubject(variant), text: clubInviteText(r.clubs.name, r.clubs.state, variant) },
       { record: false }
@@ -790,7 +818,7 @@ export async function runInviteAutoSend(
 // Split-test results for the club invitation: per version, how many contacts were emailed, how many of those clubs have
 // since signed up (a person with the same email, or a vacancy under the club's name) and how many said "no thanks".
 export async function clubVariantStats(service: SupabaseClient) {
-  const out: Record<ClubVariant, { sent: number; signedUp: number; optout: number }> = { A: { sent: 0, signedUp: 0, optout: 0 }, B: { sent: 0, signedUp: 0, optout: 0 } };
+  const out: Record<ClubVariant, { sent: number; signedUp: number; optout: number }> = { A: { sent: 0, signedUp: 0, optout: 0 }, B: { sent: 0, signedUp: 0, optout: 0 }, C: { sent: 0, signedUp: 0, optout: 0 } };
   const signed = await signedUpEmails(service);
   const vac = await fetchAll<{ club_name: string | null }>((x, y) =>
     service.from("club2coach_club_vacancies").select("club_name").is("deleted_at", null).order("id").range(x, y)

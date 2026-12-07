@@ -13,8 +13,9 @@
 //   POST { action: "reminder_test" }      -> send the reminder to the signed-in admin only
 //   POST { action: "club_reminder_test" } -> send the club reminder to the signed-in admin only
 //   POST { action: "profile_nudge_count" | "profile_nudge_test" | "profile_nudge_send", count } -> the "clubs are looking, finish your profile" email to people with no profile
+//   POST { action: "profile_nudge_preview" } -> the subject and text of that email, for the admin to read
 //   POST { action: "optout_test" }      -> send the "no thanks" confirmation to the signed-in admin only
-//   POST { action: "club_test", variant } -> send club invitation version A or B to the signed-in admin only
+//   POST { action: "club_test", variant } -> send club invitation version A, B or C to the signed-in admin only
 //   POST { action: "club_ab_stats" }      -> sent / signed up / no thanks for club invitation versions A and B
 //   POST { action: "club_settings", enabled, share, regions, states } -> club invitations on/off, % of each day, regions
 //   POST { action: "club_list" }          -> clubs (state VIC or TAS) with their region and invite status (for a CSV to fill in)
@@ -232,6 +233,10 @@ export async function POST(req: Request) {
     }
   }
 
+  if (body.action === "profile_nudge_preview") {
+    return NextResponse.json({ ok: true, subject: PROFILE_NUDGE_SUBJECT, text: profileNudgeText("Aaron") });
+  }
+
   if (body.action === "profile_nudge_test") {
     if (!auth.email) return NextResponse.json({ ok: false, error: "No admin email on this session." }, { status: 400 });
     const ok = await sendEmail({ to: auth.email, subject: `TEST: ${PROFILE_NUDGE_SUBJECT}`, text: profileNudgeText("Aaron") });
@@ -256,7 +261,7 @@ export async function POST(req: Request) {
 
   if (body.action === "club_test") {
     if (!auth.email) return NextResponse.json({ ok: false, error: "No admin email on this session." }, { status: 400 });
-    const v = body.variant === "B" ? "B" : "A";
+    const v = body.variant === "C" ? "C" : body.variant === "B" ? "B" : "A";
     const ok = await sendEmail({ to: auth.email, subject: `TEST (version ${v}): ${clubInviteSubject(v)}`, text: clubInviteText("Example Football Club", clubState, v) });
     return NextResponse.json({ ok, to: auth.email, variant: v });
   }
