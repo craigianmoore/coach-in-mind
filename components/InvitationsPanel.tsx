@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { STATE_LABELS } from "@/lib/constants";
+import InviteSection from "@/components/InviteSection";
 
 export type Counts = {
   autoSend?: boolean;
@@ -102,114 +103,29 @@ export default function InvitationsPanel() {
   }
 
   return (
-    <div className="mt-6 flex max-w-xl flex-col gap-4 text-sm">
+    <div className="mt-6 flex max-w-2xl flex-col gap-4 text-sm">
       {msg && <div ref={msgRef} className="sticky top-2 z-10 rounded-lg border border-gray-300 bg-white p-3 text-gray-800 shadow">{msg}</div>}
 
       <p className="text-gray-600">
-        One-off coach invitation. Load the list once, send yourself a test, then send in batches. Nobody is emailed twice, and
-        anyone marked &quot;no thanks&quot; is never emailed.
+        Coach emails. Nobody is emailed twice, and anyone marked &quot;no thanks&quot; is never emailed.
       </p>
 
       {counts && (
-        <div className="rounded-lg border border-gray-200 bg-white p-3">
-          <div>Waiting to send: <strong>{counts.pending}</strong></div>
-          <div>Sent: <strong>{counts.sent}</strong> ({counts.sentLast24h} in the last 24 hours, daily ceiling {counts.dailyCap})</div>
-          <div>No thanks: <strong>{counts.optout}</strong> · Failed: <strong>{counts.failed}</strong></div>
-          <div className="mt-2 border-t border-gray-100 pt-2">
-            Reminders: <strong>{counts.remindersSent}</strong> sent · <strong>{counts.remindersDue}</strong> due now (invited {counts.reminderAfterDays}+ days ago, not signed up) · <strong>{counts.remindersWaiting}</strong> not due yet
+        <div className="rounded-lg border border-gray-200 bg-white p-4">
+          <div className="grid grid-cols-3 gap-3 text-center">
+            <div><div className="text-2xl font-bold text-gray-900">{counts.sentLast24h}</div><div className="text-xs text-gray-500">sent in 24 hours (limit {counts.dailyCap})</div></div>
+            <div><div className="text-2xl font-bold text-gray-900">{(counts.round2Due ?? 0) + (counts.clubRound2Due ?? 0)}</div><div className="text-xs text-gray-500">round 2 still to send</div></div>
+            <div><div className="text-2xl font-bold text-gray-900">{counts.pending}</div><div className="text-xs text-gray-500">new invitations waiting</div></div>
           </div>
-          <div className="mt-2 border-t border-gray-100 pt-2">
-            Round 2 (refreshed email): <strong>{counts.round2Due ?? 0}</strong> coaches due now · <strong>{counts.clubRound2Due ?? 0}</strong> clubs due now · <strong>{counts.round2Sent ?? 0}</strong> sent so far
-          </div>
+          <p className="mt-3 text-xs text-gray-600">
+            Automatic sending is <strong>{counts.autoSend ? "ON" : "OFF"}</strong> · {counts.sent} invited so far · {counts.round2Sent ?? 0} round 2 sent · {counts.remindersSent} reminders sent ({counts.remindersDue} due now, {counts.remindersWaiting} not due yet) · {counts.optout} no thanks · {counts.failed} failed
+          </p>
         </div>
       )}
 
-      <div className="flex flex-col gap-1 rounded-lg border border-gray-200 bg-white p-3">
-        <span className="font-semibold text-gray-700">Add one coach by hand</span>
-        <div className="flex flex-wrap items-center gap-2">
-          <input type="email" value={addEmail} onChange={(e) => setAddEmail(e.target.value)} placeholder="coach@email.com" className="w-60 rounded border border-gray-300 px-2 py-1" />
-          <input type="text" value={addName} onChange={(e) => setAddName(e.target.value)} placeholder="Name (optional)" className="w-40 rounded border border-gray-300 px-2 py-1" />
-          <select value={addState} onChange={(e) => setAddState(e.target.value)} className="rounded border border-gray-300 px-2 py-1">
-            <option value="">Any state</option>
-            {Object.entries(STATE_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-          </select>
-          <button
-            disabled={busy || !addEmail.includes("@")}
-            onClick={() =>
-              run({ action: "coach_add", email: addEmail, name: addName, state: addState }, () => `${addEmail} added. They will be emailed with the next batch.`).then(() => { setAddEmail(""); setAddName(""); })
-            }
-            className="rounded-lg bg-brand-navy px-3 py-1.5 font-semibold text-white hover:opacity-90 disabled:opacity-50"
-          >
-            Add coach
-          </button>
-        </div>
-        <span className="text-xs text-gray-500">Skipped if they have already signed up or are already on the list. They join the normal queue.</span>
-      </div>
-
-      <label className="flex flex-col gap-1">
-        <span className="font-semibold text-gray-700">1. Load the list (CSV with ticket_name and email_address, plus an optional state column such as VIC, TAS or NSW; a blank state reads &ldquo;a football coach&rdquo;)</span>
-        <div className="flex flex-wrap items-center gap-3">
-          <input type="file" accept=".csv,text/csv" disabled={busy} onChange={(e) => onFile(e.target.files?.[0])} />
-          <button
-            type="button"
-            disabled={busy || !counts || counts.pending === 0}
-            onClick={async () => {
-              const autoNote = counts?.autoSend ? " Automatic sending is on, so it will be switched off first (turn it back on when your new list is loaded)." : "";
-              if (!window.confirm(`Remove the ${counts?.pending ?? 0} people who haven't been emailed yet? Anyone already emailed, and anyone marked "no thanks", stays on the list so they can't be invited twice. This can't be undone.${autoNote}`)) return;
-              if (counts?.autoSend) {
-                setBusy(true);
-                const off = await call({ action: "auto", on: false });
-                setBusy(false);
-                if (!off.ok) { setMsg(off.error ?? "Couldn't switch automatic sending off."); return; }
-              }
-              await run({ action: "clear_pending" }, (j) => `Removed ${j.removed} people who hadn't been emailed. You can now load a new list. Automatic sending is off; turn it back on once the new list is loaded.`);
-            }}
-            className="rounded-lg border border-red-300 px-3 py-1.5 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:opacity-40"
-            title="Removes only people who have not been emailed yet"
-          >
-            Delete unsent list{counts ? ` (${counts.pending})` : ""}
-          </button>
-        </div>
-      </label>
-
+      <InviteSection title="Sending" hint="Automatic sending, the daily limit and manual batches" open>
       <div className="flex flex-col gap-1">
-        <span className="font-semibold text-gray-700">2. Send a test to yourself</span>
-        <button
-          disabled={busy}
-          onClick={() => run({ action: "test" }, (j) => `Test sent to ${j.to}.`)}
-          className="w-fit rounded-lg border border-gray-300 px-3 py-1.5 font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50"
-        >
-          Send test to me
-        </button>
-      </div>
-
-      <div className="flex flex-col gap-1">
-        <span className="font-semibold text-gray-700">3. Send the next batch</span>
-        <div className="flex items-center gap-2">
-          <input
-            type="number"
-            min={1}
-            max={50}
-            value={batch}
-            onChange={(e) => setBatch(Number(e.target.value))}
-            className="w-20 rounded border border-gray-300 px-2 py-1"
-          />
-          <button
-            disabled={busy || !counts?.pending}
-            onClick={() => {
-              if (window.confirm(`Send the invitation to the next ${batch} people on the list?`))
-                run({ action: "send", count: batch }, (j) => `Sent ${j.sentNow}${j.failedNow ? `, ${j.failedNow} failed` : ""}${j.cappedByDailyCeiling ? " (stopped at the daily ceiling)" : ""}${j.paused ? " Paused: Resend temporarily refused, so the rest are still waiting. Try again later" : ""}.`);
-            }}
-            className="rounded-lg bg-brand-navy px-3 py-1.5 font-semibold text-white hover:opacity-90 disabled:opacity-50"
-          >
-            Send batch
-          </button>
-        </div>
-        <span className="text-xs text-gray-500">Up to 50 at a time.</span>
-      </div>
-
-      <div className="flex flex-col gap-1">
-        <span className="font-semibold text-gray-700">4. Or send automatically</span>
+        <span className="font-semibold text-gray-700">Send automatically</span>
         <label className="flex items-center gap-2">
           <input
             type="checkbox"
@@ -248,7 +164,141 @@ export default function InvitationsPanel() {
       </div>
 
       <div className="flex flex-col gap-1">
-        <span className="font-semibold text-gray-700">5. Reminder to people who haven&apos;t responded</span>
+        <span className="font-semibold text-gray-700">Send a batch by hand</span>
+        <div className="flex items-center gap-2">
+          <input
+            type="number"
+            min={1}
+            max={50}
+            value={batch}
+            onChange={(e) => setBatch(Number(e.target.value))}
+            className="w-20 rounded border border-gray-300 px-2 py-1"
+          />
+          <button
+            disabled={busy || !counts?.pending}
+            onClick={() => {
+              if (window.confirm(`Send the invitation to the next ${batch} people on the list?`))
+                run({ action: "send", count: batch }, (j) => `Sent ${j.sentNow}${j.failedNow ? `, ${j.failedNow} failed` : ""}${j.cappedByDailyCeiling ? " (stopped at the daily ceiling)" : ""}${j.paused ? " Paused: Resend temporarily refused, so the rest are still waiting. Try again later" : ""}.`);
+            }}
+            className="rounded-lg bg-brand-navy px-3 py-1.5 font-semibold text-white hover:opacity-90 disabled:opacity-50"
+          >
+            Send batch
+          </button>
+        </div>
+        <span className="text-xs text-gray-500">Up to 50 at a time.</span>
+      </div>
+      </InviteSection>
+
+      <InviteSection title="Coach list" hint="Add coaches, load a CSV, send yourself a test, see who has been invited">
+      <div className="flex flex-col gap-1 rounded-lg border border-gray-200 bg-white p-3">
+        <span className="font-semibold text-gray-700">Add one coach by hand</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <input type="email" value={addEmail} onChange={(e) => setAddEmail(e.target.value)} placeholder="coach@email.com" className="w-60 rounded border border-gray-300 px-2 py-1" />
+          <input type="text" value={addName} onChange={(e) => setAddName(e.target.value)} placeholder="Name (optional)" className="w-40 rounded border border-gray-300 px-2 py-1" />
+          <select value={addState} onChange={(e) => setAddState(e.target.value)} className="rounded border border-gray-300 px-2 py-1">
+            <option value="">Any state</option>
+            {Object.entries(STATE_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+          <button
+            disabled={busy || !addEmail.includes("@")}
+            onClick={() =>
+              run({ action: "coach_add", email: addEmail, name: addName, state: addState }, () => `${addEmail} added. They will be emailed with the next batch.`).then(() => { setAddEmail(""); setAddName(""); })
+            }
+            className="rounded-lg bg-brand-navy px-3 py-1.5 font-semibold text-white hover:opacity-90 disabled:opacity-50"
+          >
+            Add coach
+          </button>
+        </div>
+        <span className="text-xs text-gray-500">Skipped if they have already signed up or are already on the list. They join the normal queue.</span>
+      </div>
+
+      <label className="flex flex-col gap-1">
+        <span className="font-semibold text-gray-700">Load the list (CSV with ticket_name and email_address, plus an optional state column such as VIC, TAS or NSW; a blank state reads &ldquo;a football coach&rdquo;)</span>
+        <div className="flex flex-wrap items-center gap-3">
+          <input type="file" accept=".csv,text/csv" disabled={busy} onChange={(e) => onFile(e.target.files?.[0])} />
+          <button
+            type="button"
+            disabled={busy || !counts || counts.pending === 0}
+            onClick={async () => {
+              const autoNote = counts?.autoSend ? " Automatic sending is on, so it will be switched off first (turn it back on when your new list is loaded)." : "";
+              if (!window.confirm(`Remove the ${counts?.pending ?? 0} people who haven't been emailed yet? Anyone already emailed, and anyone marked "no thanks", stays on the list so they can't be invited twice. This can't be undone.${autoNote}`)) return;
+              if (counts?.autoSend) {
+                setBusy(true);
+                const off = await call({ action: "auto", on: false });
+                setBusy(false);
+                if (!off.ok) { setMsg(off.error ?? "Couldn't switch automatic sending off."); return; }
+              }
+              await run({ action: "clear_pending" }, (j) => `Removed ${j.removed} people who hadn't been emailed. You can now load a new list. Automatic sending is off; turn it back on once the new list is loaded.`);
+            }}
+            className="rounded-lg border border-red-300 px-3 py-1.5 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:opacity-40"
+            title="Removes only people who have not been emailed yet"
+          >
+            Delete unsent list{counts ? ` (${counts.pending})` : ""}
+          </button>
+        </div>
+      </label>
+
+      <div className="flex flex-col gap-1">
+        <span className="font-semibold text-gray-700">Send a test to yourself</span>
+        <button
+          disabled={busy}
+          onClick={() => run({ action: "test" }, (j) => `Test sent to ${j.to}.`)}
+          className="w-fit rounded-lg border border-gray-300 px-3 py-1.5 font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+        >
+          Send test to me
+        </button>
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center gap-2">
+          <span className="font-semibold text-gray-700">Invited people</span>
+          <button onClick={loadRows} className="rounded-lg border border-gray-300 px-2 py-1 text-xs font-semibold text-gray-600 hover:bg-gray-50">
+            {rows ? "Refresh" : "Show list"}
+          </button>
+        </div>
+        {rows && (
+          <>
+            <input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Search by name or email"
+              className="w-64 rounded border border-gray-300 px-2 py-1"
+            />
+            <div className="max-h-96 overflow-y-auto rounded-lg border border-gray-200 bg-white">
+              {rows
+                .filter((r) => !q || r.email.includes(q.toLowerCase()) || (r.first_name ?? "").toLowerCase().includes(q.toLowerCase()))
+                .map((r) => (
+                  <div key={r.email} className="flex items-center justify-between gap-2 border-b border-gray-100 px-3 py-1.5 last:border-b-0">
+                    <div className="min-w-0">
+                      <div className="truncate">{r.email}</div>
+                      <div className="text-xs text-gray-500">
+                        {r.first_name || "no first name"} · {r.status === "optout" ? "no thanks" : r.status === "sent" ? "invited" : r.status}
+                      </div>
+                    </div>
+                    {r.status === "optout" ? (
+                      <button disabled={busy} onClick={() => mark(r.email, "restore")} className="shrink-0 text-xs font-semibold text-gray-500 underline disabled:opacity-50">
+                        Undo
+                      </button>
+                    ) : (
+                      <button
+                        disabled={busy}
+                        onClick={() => mark(r.email, "optout")}
+                        className="shrink-0 rounded-lg border border-red-200 px-2 py-1 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
+                      >
+                        No thanks
+                      </button>
+                    )}
+                  </div>
+                ))}
+            </div>
+          </>
+        )}
+      </div>
+      </InviteSection>
+
+      <InviteSection title="Follow-up emails" hint="Reminders, and the finish-your-profile email">
+      <div className="flex flex-col gap-1">
+        <span className="font-semibold text-gray-700">Reminder to people who haven&apos;t responded</span>
         <label className="flex items-center gap-2">
           <input
             type="checkbox"
@@ -316,7 +366,9 @@ export default function InvitationsPanel() {
           </button>
         </div>
       </div>
+      </InviteSection>
 
+      <InviteSection title="No thanks" hint="Stop emailing someone">
       <div className="flex flex-col gap-1">
         <span className="font-semibold text-gray-700">Someone replied &quot;no thanks&quot;</span>
         <div className="flex items-center gap-2">
@@ -343,53 +395,7 @@ export default function InvitationsPanel() {
           </button>
         </div>
       </div>
-
-      <div className="flex flex-col gap-2">
-        <div className="flex items-center gap-2">
-          <span className="font-semibold text-gray-700">Invited people</span>
-          <button onClick={loadRows} className="rounded-lg border border-gray-300 px-2 py-1 text-xs font-semibold text-gray-600 hover:bg-gray-50">
-            {rows ? "Refresh" : "Show list"}
-          </button>
-        </div>
-        {rows && (
-          <>
-            <input
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Search by name or email"
-              className="w-64 rounded border border-gray-300 px-2 py-1"
-            />
-            <div className="max-h-96 overflow-y-auto rounded-lg border border-gray-200 bg-white">
-              {rows
-                .filter((r) => !q || r.email.includes(q.toLowerCase()) || (r.first_name ?? "").toLowerCase().includes(q.toLowerCase()))
-                .map((r) => (
-                  <div key={r.email} className="flex items-center justify-between gap-2 border-b border-gray-100 px-3 py-1.5 last:border-b-0">
-                    <div className="min-w-0">
-                      <div className="truncate">{r.email}</div>
-                      <div className="text-xs text-gray-500">
-                        {r.first_name || "no first name"} · {r.status === "optout" ? "no thanks" : r.status === "sent" ? "invited" : r.status}
-                      </div>
-                    </div>
-                    {r.status === "optout" ? (
-                      <button disabled={busy} onClick={() => mark(r.email, "restore")} className="shrink-0 text-xs font-semibold text-gray-500 underline disabled:opacity-50">
-                        Undo
-                      </button>
-                    ) : (
-                      <button
-                        disabled={busy}
-                        onClick={() => mark(r.email, "optout")}
-                        className="shrink-0 rounded-lg border border-red-200 px-2 py-1 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
-                      >
-                        No thanks
-                      </button>
-                    )}
-                  </div>
-                ))}
-            </div>
-          </>
-        )}
-      </div>
-
+      </InviteSection>
     </div>
   );
 }
