@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { REGIONS_BY_STATE } from "@/lib/constants";
+import InviteSection from "@/components/InviteSection";
 import type { Counts } from "@/components/InvitationsPanel";
 
 type ClubRow = { club: string; region: string; email: string; status: string };
@@ -90,7 +91,7 @@ export default function ClubInvitationsPanel() {
   const toggle = (r: string) => setRegions((cur) => (cur.includes(r) ? cur.filter((x) => x !== r) : [...cur, r]));
 
   return (
-    <div className="mt-10 flex max-w-xl flex-col gap-4 border-t border-gray-200 pt-6 text-sm">
+    <div className="mt-10 flex max-w-2xl flex-col gap-4 border-t border-gray-200 pt-6 text-sm">
       <h2 className="text-base font-bold text-gray-800">Club invitations</h2>
       <p className="text-gray-600">
         Invites clubs in the states and regions you tick, so clubs hear from us where coaches already are. It stays off until you switch it on, and it
@@ -108,27 +109,9 @@ export default function ClubInvitationsPanel() {
         </div>
       )}
 
-      <div className="flex flex-col gap-1">
-        <span className="font-semibold text-gray-700">1. Give each club a region</span>
-        <span className="text-xs text-gray-500">
-          Download the list, fill in the region column using these exact names ({workRegions.join(", ")}), then upload it. Clubs left blank are not invited.
-        </span>
-        <div className="flex flex-wrap items-center gap-2">
-          <select value={workState} onChange={(e) => { setWorkState(e.target.value); setRows(null); }} className="rounded border border-gray-300 px-2 py-1.5">
-            {STATES.map((x) => <option key={x.code} value={x.code}>{x.label}</option>)}
-          </select>
-          <button onClick={loadClubs} disabled={busy} className="rounded-lg border border-gray-300 px-3 py-1.5 font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50">
-            {rows ? "Refresh clubs" : "Load clubs"}
-          </button>
-          <button onClick={downloadCsv} disabled={!rows} className="rounded-lg border border-gray-300 px-3 py-1.5 font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50">
-            Download CSV
-          </button>
-          <input type="file" accept=".csv,text/csv" disabled={busy} onChange={(e) => onFile(e.target.files?.[0])} />
-        </div>
-      </div>
-
+      <InviteSection title="Where and how much" hint="Which states and regions get club emails, and what share of each day" open>
       <div className="flex flex-col gap-2">
-        <span className="font-semibold text-gray-700">2. Choose where and how much</span>
+        <span className="font-semibold text-gray-700">Choose where and how much</span>
         <label className="flex items-center gap-2">
           <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
           <span>Send club invitations automatically</span>
@@ -169,9 +152,60 @@ export default function ClubInvitationsPanel() {
           Save
         </button>
       </div>
+      </InviteSection>
+
+      <InviteSection title="Club list" hint="Load clubs, give each a region, add a contact by hand">
+      <div className="flex flex-col gap-1">
+        <span className="font-semibold text-gray-700">Give each club a region</span>
+        <span className="text-xs text-gray-500">
+          Download the list, fill in the region column using these exact names ({workRegions.join(", ")}), then upload it. Clubs left blank are not invited.
+        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <select value={workState} onChange={(e) => { setWorkState(e.target.value); setRows(null); }} className="rounded border border-gray-300 px-2 py-1.5">
+            {STATES.map((x) => <option key={x.code} value={x.code}>{x.label}</option>)}
+          </select>
+          <button onClick={loadClubs} disabled={busy} className="rounded-lg border border-gray-300 px-3 py-1.5 font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50">
+            {rows ? "Refresh clubs" : "Load clubs"}
+          </button>
+          <button onClick={downloadCsv} disabled={!rows} className="rounded-lg border border-gray-300 px-3 py-1.5 font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50">
+            Download CSV
+          </button>
+          <input type="file" accept=".csv,text/csv" disabled={busy} onChange={(e) => onFile(e.target.files?.[0])} />
+        </div>
+      </div>
 
       <div className="flex flex-col gap-1">
-        <span className="font-semibold text-gray-700">3. Send a test to yourself</span>
+        <span className="font-semibold text-gray-700">Add or change a club contact by hand</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <input type="text" value={addClub} onChange={(e) => setAddClub(e.target.value)} placeholder="Club name" className="w-56 rounded border border-gray-300 px-2 py-1" />
+          <input type="email" value={addEmail} onChange={(e) => setAddEmail(e.target.value)} placeholder="secretary@club.com" className="w-56 rounded border border-gray-300 px-2 py-1" />
+          <select value={addRegion} onChange={(e) => setAddRegion(e.target.value)} className="rounded border border-gray-300 px-2 py-1">
+            <option value="">Region (keep existing)</option>
+            {workRegions.map((r) => <option key={r} value={r}>{r}</option>)}
+          </select>
+          <button
+            disabled={busy || !addClub.trim() || !addEmail.includes("@")}
+            onClick={() =>
+              run({ action: "club_add", state: workState, name: addClub, email: addEmail, region: addRegion, second: addSecond }, (j) =>
+                `${j.second ? "Second contact added. " : ""}${j.created ? "New club created. " : j.replaced ? "Contact email replaced. " : "Contact added. "}${j.noRegion ? "It has no region yet, so it won't be invited until you set one. " : ""}${j.doNotContact ? "This club is marked do not contact. " : ""}`.trim() || "Saved."
+              ).then(() => { setAddClub(""); setAddEmail(""); setAddRegion(""); setAddSecond(false); loadClubs(); })
+            }
+            className="rounded-lg bg-brand-navy px-3 py-1.5 font-semibold text-white hover:opacity-90 disabled:opacity-50"
+          >
+            Save contact
+          </button>
+        </div>
+        <label className="flex items-center gap-2 text-xs text-gray-700">
+          <input type="checkbox" checked={addSecond} onChange={(e) => setAddSecond(e.target.checked)} />
+          <span>Add as a <strong>second contact</strong> (keep the main one)</span>
+        </label>
+        <span className="text-xs text-gray-500">Finds the club by name or creates it. Without the tick, a new email replaces the main contact and the club can be invited at that address. A second contact is emailed and reminded separately, once each, if the club&apos;s region is ticked. &quot;No thanks&quot; from either person stops both.</span>
+      </div>
+      </InviteSection>
+
+      <InviteSection title="Test emails and results" hint="Send yourself each version and compare how they perform">
+      <div className="flex flex-col gap-1">
+        <span className="font-semibold text-gray-700">Send a test to yourself</span>
         <button
           disabled={busy}
           onClick={() => run({ action: "club_test", variant: "A" }, (j) => `Version A test sent to ${j.to}.`)}
@@ -242,35 +276,9 @@ export default function ClubInvitationsPanel() {
           </table>
         )}
       </div>
+      </InviteSection>
 
-      <div className="flex flex-col gap-1">
-        <span className="font-semibold text-gray-700">Add or change a club contact by hand</span>
-        <div className="flex flex-wrap items-center gap-2">
-          <input type="text" value={addClub} onChange={(e) => setAddClub(e.target.value)} placeholder="Club name" className="w-56 rounded border border-gray-300 px-2 py-1" />
-          <input type="email" value={addEmail} onChange={(e) => setAddEmail(e.target.value)} placeholder="secretary@club.com" className="w-56 rounded border border-gray-300 px-2 py-1" />
-          <select value={addRegion} onChange={(e) => setAddRegion(e.target.value)} className="rounded border border-gray-300 px-2 py-1">
-            <option value="">Region (keep existing)</option>
-            {workRegions.map((r) => <option key={r} value={r}>{r}</option>)}
-          </select>
-          <button
-            disabled={busy || !addClub.trim() || !addEmail.includes("@")}
-            onClick={() =>
-              run({ action: "club_add", state: workState, name: addClub, email: addEmail, region: addRegion, second: addSecond }, (j) =>
-                `${j.second ? "Second contact added. " : ""}${j.created ? "New club created. " : j.replaced ? "Contact email replaced. " : "Contact added. "}${j.noRegion ? "It has no region yet, so it won't be invited until you set one. " : ""}${j.doNotContact ? "This club is marked do not contact. " : ""}`.trim() || "Saved."
-              ).then(() => { setAddClub(""); setAddEmail(""); setAddRegion(""); setAddSecond(false); loadClubs(); })
-            }
-            className="rounded-lg bg-brand-navy px-3 py-1.5 font-semibold text-white hover:opacity-90 disabled:opacity-50"
-          >
-            Save contact
-          </button>
-        </div>
-        <label className="flex items-center gap-2 text-xs text-gray-700">
-          <input type="checkbox" checked={addSecond} onChange={(e) => setAddSecond(e.target.checked)} />
-          <span>Add as a <strong>second contact</strong> (keep the main one)</span>
-        </label>
-        <span className="text-xs text-gray-500">Finds the club by name or creates it. Without the tick, a new email replaces the main contact and the club can be invited at that address. A second contact is emailed and reminded separately, once each, if the club&apos;s region is ticked. &quot;No thanks&quot; from either person stops both.</span>
-      </div>
-
+      <InviteSection title="Club no thanks" hint="Stop emailing a club contact">
       <div className="flex flex-col gap-1">
         <span className="font-semibold text-gray-700">A club replied &quot;no thanks&quot;</span>
         <div className="flex items-center gap-2">
@@ -284,6 +292,7 @@ export default function ClubInvitationsPanel() {
           </button>
         </div>
       </div>
+      </InviteSection>
 
       {msg && <div className="rounded-lg bg-gray-50 p-3 text-gray-800">{msg}</div>}
     </div>
