@@ -206,7 +206,7 @@ Advertise a vacancy here: https://www.coachinmind.com.au/signup
 This isn't a regular newsletter. If you'd rather not hear from us again, just reply "no thanks" and we'll remove you.`;
 }
 
-export const CLUB_REMINDER_SUBJECT = "Quick follow-up: have you filled your coaching roles?";
+export const CLUB_REMINDER_SUBJECT = "Quick follow-up: unsure of the quality of coach you'll interview?";
 
 // Sent once only, to clubs invited a few days earlier that have not signed up and have not said no thanks.
 export function clubReminderText(clubName: string) {
@@ -215,7 +215,7 @@ export function clubReminderText(clubName: string) {
 
 Just a quick follow-up to our note a few days ago, in case it got buried.
 
-Have you filled all your coaching roles${where} for next season? If not, hiring a coach shouldn't be a lottery. Skip the guesswork. Get introduced to a coach who suits your club.
+Unsure of the quality of coach you are about to interview? Coach In Mind improves your chances that you get a better suited candidate to chat to, because we match on fit before we introduce anyone.
 
 Advertising a vacancy takes about five minutes. Tell us the role, age group, ability level and area, and we match you with coaches whose profiles fit. Nothing goes live until you activate it, and your first introduction is free, with no obligation.
 
@@ -255,7 +255,7 @@ export function clubRound2Text(clubName: string) {
 
 We wrote to you a little while ago about Coach In Mind. Here's an update: coaches are registered and looking for roles, and clubs are registered and looking for coaches. We're matching them now.
 
-Still need a coach${where}? Pre-season isn't far past the Christmas break, and the best time to line up your coaching staff is before it. Tell us the role, age group, ability level, competition level and area (about five minutes), and we introduce you to coaches whose profiles fit. Nothing goes live until you activate it, and your club's first introduction is free.
+Still need a coach${where}? Unsure of the quality of coach you are about to interview? Coach In Mind improves your chances that you get a better suited candidate to chat to, because we match on fit before we introduce anyone. Pre-season isn't far past the Christmas break, and the best time to line up your coaching staff is before it. Tell us the role, age group, ability level, competition level and area (about five minutes). Nothing goes live until you activate it, and your club's first introduction is free.
 
 Advertise a vacancy here, so your coach is sorted before Christmas: https://www.coachinmind.com.au/signup
 
