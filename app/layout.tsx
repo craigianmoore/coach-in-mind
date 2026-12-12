@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Fraunces } from "next/font/google";
+import localFont from "next/font/local";
 import TopNav from "@/components/TopNav";
 import ScrollToTop from "@/components/ScrollToTop";
 import AnnouncementBanner from "@/components/AnnouncementBanner";
@@ -10,9 +10,13 @@ import "./globals.css";
 // sitewide via the --font-display CSS variable (see globals.css's
 // h1/h2/h3 rule) — every page's headings pick it up automatically,
 // no per-page font-display class needed.
-const fraunces = Fraunces({
-  subsets: ["latin"],
-  weight: ["600", "700"],
+// Self-hosted (files in app/fonts) so builds never depend on fetching
+// from Google Fonts, which was failing Preview deploys.
+const fraunces = localFont({
+  src: [
+    { path: "./fonts/fraunces-latin-600-normal.woff2", weight: "600", style: "normal" },
+    { path: "./fonts/fraunces-latin-700-normal.woff2", weight: "700", style: "normal" },
+  ],
   variable: "--font-display",
   display: "swap",
 });
