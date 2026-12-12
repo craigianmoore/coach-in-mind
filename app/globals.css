@@ -39,7 +39,7 @@ body {
 }
 
 /* Sitewide heading typeface — loaded once in app/layout.tsx via
-   next/font/google and exposed as --font-display, so every h1-h3
+   next/font/local and exposed as --font-display, so every h1-h3
    picks it up automatically without touching individual pages. */
 h1, h2, h3 {
   font-family: var(--font-display), Georgia, serif;
