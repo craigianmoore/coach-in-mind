@@ -143,13 +143,9 @@ export const CLUB_INVITE_SUBJECT_B = "What is your time worth?";
 export const CLUB_INVITE_SUBJECT_C = "Unsure of the quality of coach you are about to interview?";
 export const clubInviteSubject = (v: ClubVariant = "A") => (v === "C" ? CLUB_INVITE_SUBJECT_C : v === "B" ? CLUB_INVITE_SUBJECT_B : CLUB_INVITE_SUBJECT);
 
-// Existing clubs keep the version they were first emailed (second contacts included); clubs not yet emailed get C.
-async function variantForClub(service: SupabaseClient, clubId: string): Promise<ClubVariant> {
-  for (const tb of CLUB_TABLES) {
-    const { data } = await service.from(tb).select("invite_variant").eq("club_id", clubId).not("invite_variant", "is", null).limit(1);
-    const v = data?.[0]?.invite_variant as ClubVariant | undefined;
-    if (v) return v;
-  }
+// Every new club invitation uses version C ("Unsure of the quality of coach..."). Older rows keep the A/B/C they were
+// sent with, recorded in invite_variant, so the split-test results stay accurate.
+async function variantForClub(_service: SupabaseClient, _clubId: string): Promise<ClubVariant> {
   return "C";
 }
 
@@ -835,7 +831,7 @@ export async function clubVariantStats(service: SupabaseClient) {
         .range(x, y) as unknown) as PromiseLike<{ data: { email: string; invite_variant: ClubVariant | null; do_not_contact: boolean; clubs: { name: string } | { name: string }[] }[] | null }>
     );
     for (const r of rows) {
-      const v = r.invite_variant === "B" ? "B" : "A";
+      const v: ClubVariant = r.invite_variant === "C" ? "C" : r.invite_variant === "B" ? "B" : "A";
       const c = Array.isArray(r.clubs) ? r.clubs[0] : r.clubs;
       out[v].sent++;
       if (signed.has(r.email.trim().toLowerCase()) || hasVacancy.has((c?.name ?? "").trim().toLowerCase())) out[v].signedUp++;
