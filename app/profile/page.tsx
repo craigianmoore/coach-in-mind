@@ -11,6 +11,7 @@ import { REGIONS_BY_STATE, STATE_LABELS, ACCREDITATION_LEVELS, GENDER_OPTIONS } 
 import type { Person } from "@/types/database";
 import { notifyAdmin, notifySelf } from "@/lib/notify";
 import { FieldMsg, missingCls, scrollToField, type Missing } from "@/components/FieldMsg";
+import DeleteAccountCard from "@/components/DeleteAccountCard";
 import { isValidPostcode, POSTCODE_FINDER_URL } from "@/lib/postcode";
 
 function ProfileForm() {
@@ -429,6 +430,7 @@ function ProfileForm() {
           </div>
         </div>
       )}
+      <DeleteAccountCard />
     </div>
   );
 }
